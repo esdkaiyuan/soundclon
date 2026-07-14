@@ -95,14 +95,38 @@
             <li>格式 <b>mp3、wav 或 m4a</b>，大小 10MB 以内</li>
           </ul>
         </div>
-        <label class="drop" id="drop">
-          <input type="file" id="file" accept="audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/m4a,audio/x-m4a,.mp3,.wav,.m4a" hidden />
-          <div class="drop-inner">
-            <svg class="ic ic-drop"><use href="#i-upload"/></svg>
-            <div id="drop-text">点击选择，或将音频拖到此处</div>
-            <div class="drop-hint" id="file-info"></div>
-          </div>
-        </label>
+        <div class="input-options">
+          <label class="drop" id="drop">
+            <input type="file" id="file" accept="audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/m4a,audio/x-m4a,audio/webm,audio/ogg,.mp3,.wav,.m4a,.webm,.ogg" hidden />
+            <div class="drop-inner">
+              <svg class="ic ic-drop"><use href="#i-upload"/></svg>
+              <div id="drop-text">点击选择，或将音频拖到此处</div>
+              <div class="drop-hint" id="file-info"></div>
+            </div>
+          </label>
+
+          <section class="record-panel" aria-label="麦克风录音">
+            <div id="record-idle" class="record-state">
+              <svg class="ic record-icon"><use href="#i-mic"/></svg>
+              <p class="record-title">使用麦克风录制</p>
+              <p class="record-hint">录制 20～30 秒干净人声</p>
+              <button class="btn btn-ghost record-action" id="record-start" type="button">开始录音</button>
+            </div>
+            <div id="record-active" class="record-state hidden">
+              <span class="recording-dot" aria-hidden="true"></span>
+              <p class="record-title">正在录音</p>
+              <p class="record-timer" id="record-timer">00:00 / 00:30</p>
+              <button class="btn btn-ghost record-action" id="record-stop" type="button" disabled>20 秒后可结束</button>
+            </div>
+            <div id="record-complete" class="record-state hidden">
+              <svg class="ic record-icon record-icon-ok"><use href="#i-check"/></svg>
+              <p class="record-title">录音已完成</p>
+              <p class="record-hint" id="record-duration"></p>
+              <audio id="record-audio" controls></audio>
+              <button class="btn btn-ghost record-action" id="record-reset" type="button">重新录制</button>
+            </div>
+          </section>
+        </div>
         <details class="adv">
           <summary>自定义测试文本（可选）</summary>
           <textarea id="test-text" rows="2" placeholder="留空则使用默认测试句"></textarea>
