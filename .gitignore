@@ -1,0 +1,16 @@
+.env
+.venv/
+.pytest_cache/
+.claude/
+__pycache__/
+*.py[cod]
+
+data/app.db
+data/app.db-*
+data/voices/
+samples/
+
+*.log
+*.pid
+.wtest_*
+.DS_Store
