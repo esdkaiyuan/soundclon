@@ -1,7 +1,7 @@
 """音频格式处理。
 
-小米 MiMo voiceclone 目前只接受 mp3 / wav 作为样本。前端允许 m4a
-上传时，这里先用本机 ffmpeg 转成 wav，再交给存储和 API 调用。
+小米 MiMo voiceclone 目前只接受 mp3 / wav 作为样本。m4a 和浏览器
+录音常见的 webm / ogg 会先用本机 ffmpeg 转成 wav，再交给存储和 API 调用。
 """
 import shutil
 import subprocess
@@ -16,16 +16,18 @@ class AudioConversionError(Exception):
 def normalize_for_mimo(raw: bytes, ext: str, mime: str) -> tuple[bytes, str, str]:
     if ext in {"mp3", "wav"}:
         return raw, ext, mime
-    if ext != "m4a":
-        raise AudioConversionError("不支持的音频格式，请换用 mp3、wav 或 m4a 文件。")
+    if ext not in {"m4a", "webm", "ogg"}:
+        raise AudioConversionError("不支持的音频格式，请换用 mp3、wav、m4a、webm 或 ogg 文件。")
 
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
-        raise AudioConversionError("m4a 转码失败：未找到 ffmpeg，请换用 mp3 或 wav 文件。")
+        if ext == "m4a":
+            raise AudioConversionError("m4a 转码失败：未找到 ffmpeg，请换用 mp3 或 wav 文件。")
+        raise AudioConversionError("浏览器录音转码失败：服务器未安装 ffmpeg，请改用 mp3 或 wav 文件。")
 
     with tempfile.TemporaryDirectory() as temp_dir:
         temp = Path(temp_dir)
-        src = temp / "sample.m4a"
+        src = temp / f"sample.{ext}"
         dst = temp / "sample.wav"
         src.write_bytes(raw)
         command = [
@@ -45,9 +47,11 @@ def normalize_for_mimo(raw: bytes, ext: str, mime: str) -> tuple[bytes, str, str
         try:
             subprocess.run(command, capture_output=True, check=True)
         except (OSError, subprocess.CalledProcessError) as exc:
-            raise AudioConversionError("m4a 转码失败，请换用 mp3 或 wav 文件。") from exc
+            label = "m4a " if ext == "m4a" else "浏览器录音"
+            raise AudioConversionError(f"{label}转码失败，请换用 mp3 或 wav 文件。") from exc
 
         converted = dst.read_bytes() if dst.exists() else b""
         if not converted:
-            raise AudioConversionError("m4a 转码失败，请换用 mp3 或 wav 文件。")
+            label = "m4a " if ext == "m4a" else "浏览器录音"
+            raise AudioConversionError(f"{label}转码失败，请换用 mp3 或 wav 文件。")
         return converted, "wav", "audio/wav"

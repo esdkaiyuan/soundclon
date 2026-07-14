@@ -41,6 +41,8 @@ AUDIO_MIME_BY_FORMAT = {
     "m4a": "audio/mp4",
     "mp3": "audio/mpeg",
     "wav": "audio/wav",
+    "webm": "audio/webm",
+    "ogg": "audio/ogg",
 }
 
 HISTORY_TYPES = {"info", "clone", "tts", "error"}
@@ -59,6 +61,10 @@ def _detect_audio_type(filename: str, content_type: str | None) -> tuple[str, st
         return "m4a", "audio/mp4"
     if suffix == ".wav":
         return "wav", "audio/wav"
+    if suffix == ".webm":
+        return "webm", "audio/webm"
+    if suffix in {".ogg", ".oga"}:
+        return "ogg", "audio/ogg"
     return None
 
 
@@ -69,6 +75,10 @@ def _looks_like_audio(raw: bytes, ext: str) -> bool:
         return len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WAVE"
     if ext == "mp3":
         return raw.startswith(b"ID3") or (len(raw) >= 2 and raw[0] == 0xFF and (raw[1] & 0xE0) == 0xE0)
+    if ext == "webm":
+        return len(raw) >= 4 and raw[:4] == b"\x1aE\xdf\xa3"
+    if ext == "ogg":
+        return len(raw) >= 4 and raw[:4] == b"OggS"
     return False
 
 

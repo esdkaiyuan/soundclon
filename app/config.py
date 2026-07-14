@@ -35,6 +35,10 @@ ALLOWED_MIME = {
     "audio/mp4": "m4a",
     "audio/m4a": "m4a",
     "audio/x-m4a": "m4a",
+    "audio/webm": "webm",
+    "video/webm": "webm",
+    "audio/ogg": "ogg",
+    "application/ogg": "ogg",
 }
 
 VOICES_DIR = BASE_DIR / "data" / "voices"

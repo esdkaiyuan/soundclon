@@ -39,3 +39,27 @@ def test_normalize_for_mimo_raises_clear_error_without_ffmpeg(monkeypatch):
         audio.normalize_for_mimo(b"m4a-bytes", "m4a", "audio/mp4")
 
     assert str(exc.value) == "m4a 转码失败：未找到 ffmpeg，请换用 mp3 或 wav 文件。"
+
+
+@pytest.mark.parametrize(
+    ("ext", "mime"),
+    [("webm", "audio/webm"), ("ogg", "audio/ogg")],
+)
+def test_normalize_for_mimo_converts_browser_recordings_to_wav(monkeypatch, ext, mime):
+    commands = []
+    monkeypatch.setattr(audio.shutil, "which", lambda name: "ffmpeg.exe")
+
+    def fake_run(command, capture_output, check):
+        commands.append(command)
+        with open(command[-1], "wb") as output:
+            output.write(b"RIFFconvertedWAVE")
+        return subprocess.CompletedProcess(command, 0, b"", b"")
+
+    monkeypatch.setattr(audio.subprocess, "run", fake_run)
+
+    raw, normalized_ext, normalized_mime = audio.normalize_for_mimo(b"recording", ext, mime)
+
+    assert raw == b"RIFFconvertedWAVE"
+    assert normalized_ext == "wav"
+    assert normalized_mime == "audio/wav"
+    assert commands[0][0] == "ffmpeg.exe"

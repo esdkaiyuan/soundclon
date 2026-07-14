@@ -121,3 +121,13 @@ def test_history_rejects_unknown_type():
 
     assert response.status_code == 400
     assert response.json()["detail"] == "不支持的历史记录类型。"
+
+
+def test_detect_audio_type_accepts_browser_recording_formats():
+    assert main._detect_audio_type("recording.webm", "audio/webm;codecs=opus") == ("webm", "audio/webm")
+    assert main._detect_audio_type("recording.ogg", "audio/ogg") == ("ogg", "audio/ogg")
+
+
+def test_audio_signature_accepts_webm_and_ogg():
+    assert main._looks_like_audio(b"\x1aE\xdf\xa3webm", "webm") is True
+    assert main._looks_like_audio(b"OggSrecording", "ogg") is True
