@@ -159,7 +159,7 @@ async def upload(
     if not detected:
         raise HTTPException(
             status_code=400,
-            detail=f"仅支持 mp3 / wav / m4a 格式，当前为 {(file.content_type or '未知')}。",
+            detail=f"仅支持 mp3 / wav / m4a / webm / ogg 格式，当前为 {(file.content_type or '未知')}。",
         )
     ext, mime = detected
 
@@ -170,7 +170,7 @@ async def upload(
         mb = config.MAX_SAMPLE_BYTES // (1024 * 1024)
         raise HTTPException(status_code=400, detail=f"样本过大，请控制在 {mb}MB 以内。")
     if not _looks_like_audio(raw, ext):
-        raise HTTPException(status_code=400, detail="音频文件内容与格式不匹配，请重新选择 mp3、wav 或 m4a 文件。")
+        raise HTTPException(status_code=400, detail="音频文件内容与格式不匹配，请重新选择 mp3、wav、m4a、webm 或 ogg 文件。")
 
     try:
         normalized_raw, normalized_ext, normalized_mime = normalize_for_mimo(raw, ext, mime)

@@ -99,7 +99,7 @@ def test_upload_rejects_file_when_content_does_not_match_audio_extension():
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "音频文件内容与格式不匹配，请重新选择 mp3、wav 或 m4a 文件。"
+    assert response.json()["detail"] == "音频文件内容与格式不匹配，请重新选择 mp3、wav、m4a、webm 或 ogg 文件。"
 
 
 def test_tts_rejects_invalid_voice_id_before_storage_lookup():
