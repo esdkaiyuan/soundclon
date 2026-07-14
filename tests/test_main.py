@@ -1,5 +1,6 @@
 import base64
 import json
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -131,3 +132,9 @@ def test_detect_audio_type_accepts_browser_recording_formats():
 def test_audio_signature_accepts_webm_and_ogg():
     assert main._looks_like_audio(b"\x1aE\xdf\xa3webm", "webm") is True
     assert main._looks_like_audio(b"OggSrecording", "ogg") is True
+
+
+def test_upload_runs_blocking_audio_conversion_off_event_loop():
+    source = Path(main.__file__).read_text(encoding="utf-8")
+
+    assert "await asyncio.to_thread(normalize_for_mimo" in source

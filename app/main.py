@@ -5,6 +5,7 @@
   2) 用户试听满意后
   3) /api/tts     输入自定义文本 → 复用样本合成语音
 """
+import asyncio
 import base64
 from pathlib import Path
 
@@ -173,7 +174,7 @@ async def upload(
         raise HTTPException(status_code=400, detail="音频文件内容与格式不匹配，请重新选择 mp3、wav、m4a、webm 或 ogg 文件。")
 
     try:
-        normalized_raw, normalized_ext, normalized_mime = normalize_for_mimo(raw, ext, mime)
+        normalized_raw, normalized_ext, normalized_mime = await asyncio.to_thread(normalize_for_mimo, raw, ext, mime)
     except AudioConversionError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 

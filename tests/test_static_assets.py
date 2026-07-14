@@ -77,3 +77,15 @@ def test_microphone_recorder_enforces_duration_and_reuses_upload_state():
     assert "track.stop()" in javascript
     assert "recordElapsed >= RECORD_MAX_SECONDS" in javascript
     assert "window.isSecureContext" in javascript
+
+
+def test_microphone_recorder_cancels_pending_and_unsafe_lifecycle_states():
+    javascript = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+
+    assert "recordRequestId" in javascript
+    assert "requestId !== recordRequestId" in javascript
+    assert "mediaRecorder.onstop = finishRecording" in javascript
+    assert "mediaRecorder.addEventListener('stop'" not in javascript
+    assert "actualElapsed < RECORD_MIN_SECONDS" in javascript
+    assert "visibilitychange" in javascript
+    assert "pagehide" in javascript

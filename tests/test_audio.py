@@ -14,7 +14,7 @@ def test_normalize_for_mimo_converts_m4a_to_wav(monkeypatch):
     commands = []
     monkeypatch.setattr(audio.shutil, "which", lambda name: "ffmpeg.exe")
 
-    def fake_run(command, capture_output, check):
+    def fake_run(command, capture_output, check, timeout):
         commands.append(command)
         output_path = command[-1]
         with open(output_path, "wb") as f:
@@ -49,7 +49,7 @@ def test_normalize_for_mimo_converts_browser_recordings_to_wav(monkeypatch, ext,
     commands = []
     monkeypatch.setattr(audio.shutil, "which", lambda name: "ffmpeg.exe")
 
-    def fake_run(command, capture_output, check):
+    def fake_run(command, capture_output, check, timeout):
         commands.append(command)
         with open(command[-1], "wb") as output:
             output.write(b"RIFFconvertedWAVE")
@@ -63,3 +63,36 @@ def test_normalize_for_mimo_converts_browser_recordings_to_wav(monkeypatch, ext,
     assert normalized_ext == "wav"
     assert normalized_mime == "audio/wav"
     assert commands[0][0] == "ffmpeg.exe"
+
+
+def test_browser_recording_conversion_limits_ffmpeg_resources(monkeypatch):
+    calls = []
+    monkeypatch.setattr(audio.shutil, "which", lambda name: "ffmpeg")
+
+    def fake_run(command, **kwargs):
+        calls.append((command, kwargs))
+        with open(command[-1], "wb") as output:
+            output.write(b"RIFFconvertedWAVE")
+
+    monkeypatch.setattr(audio.subprocess, "run", fake_run)
+
+    audio.normalize_for_mimo(b"recording", "webm", "audio/webm")
+
+    command, kwargs = calls[0]
+    assert "-nostdin" in command
+    assert command[command.index("-t") + 1] == "30"
+    assert kwargs["timeout"] == 45
+
+
+def test_conversion_rejects_oversized_normalized_audio(monkeypatch):
+    monkeypatch.setattr(audio.shutil, "which", lambda name: "ffmpeg")
+    monkeypatch.setattr(audio.config, "MAX_SAMPLE_BYTES", 12)
+
+    def fake_run(command, **kwargs):
+        with open(command[-1], "wb") as output:
+            output.write(b"RIFFtoo-large-WAVE")
+
+    monkeypatch.setattr(audio.subprocess, "run", fake_run)
+
+    with pytest.raises(audio.AudioConversionError, match="转码后的音频过大"):
+        audio.normalize_for_mimo(b"recording", "ogg", "audio/ogg")

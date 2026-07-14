@@ -8,6 +8,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from . import config
+
 
 class AudioConversionError(Exception):
     """用户可读的音频转换错误。"""
@@ -36,8 +38,11 @@ def normalize_for_mimo(raw: bytes, ext: str, mime: str) -> tuple[bytes, str, str
             "-hide_banner",
             "-loglevel",
             "error",
+            "-nostdin",
             "-i",
             str(src),
+            "-t",
+            "30",
             "-ac",
             "1",
             "-ar",
@@ -45,8 +50,8 @@ def normalize_for_mimo(raw: bytes, ext: str, mime: str) -> tuple[bytes, str, str
             str(dst),
         ]
         try:
-            subprocess.run(command, capture_output=True, check=True)
-        except (OSError, subprocess.CalledProcessError) as exc:
+            subprocess.run(command, capture_output=True, check=True, timeout=45)
+        except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
             label = "m4a " if ext == "m4a" else "浏览器录音"
             raise AudioConversionError(f"{label}转码失败，请换用 mp3 或 wav 文件。") from exc
 
@@ -54,4 +59,6 @@ def normalize_for_mimo(raw: bytes, ext: str, mime: str) -> tuple[bytes, str, str
         if not converted:
             label = "m4a " if ext == "m4a" else "浏览器录音"
             raise AudioConversionError(f"{label}转码失败，请换用 mp3 或 wav 文件。")
+        if len(converted) > config.MAX_SAMPLE_BYTES:
+            raise AudioConversionError("转码后的音频过大，请将录音控制在 30 秒以内。")
         return converted, "wav", "audio/wav"

@@ -11,6 +11,7 @@ let recordTimer = null;
 let recordStartedAt = 0;
 let recordElapsed = 0;
 let recordUrl = null;
+let recordRequestId = 0;
 
 // ---------- 工具 ----------
 function toast(msg, type = "") {
@@ -62,7 +63,10 @@ function formatTime(ts) {
 const navItems = document.querySelectorAll('.nav-item');
 const pages = document.querySelectorAll('.page');
 function navigateTo(pageName) {
-  if (pageName !== 'upload' && mediaRecorder?.state === 'recording') resetRecording();
+  if (pageName !== 'upload') {
+    recordRequestId += 1;
+    if (recordStream || mediaRecorder) resetRecording();
+  }
   navItems.forEach(n => n.classList.toggle('active', n.dataset.page === pageName));
   pages.forEach(p => {
     const match = p.id === 'page-' + pageName;
@@ -220,8 +224,11 @@ function clearRecordUrl() {
   $("record-audio").removeAttribute('src');
 }
 function resetRecording(clearFile = true) {
+  recordRequestId += 1;
   if (mediaRecorder?.state === 'recording') {
+    mediaRecorder.ondataavailable = null;
     mediaRecorder.onstop = null;
+    mediaRecorder.onerror = null;
     mediaRecorder.stop();
   }
   mediaRecorder = null;
@@ -254,10 +261,17 @@ function recordErrorMessage(error) {
 function finishRecording() {
   clearRecordTimer();
   stopRecordStream();
+  const actualElapsed = Math.floor((Date.now() - recordStartedAt) / 1000);
+  recordElapsed = Math.min(RECORD_MAX_SECONDS, actualElapsed);
   const mime = mediaRecorder?.mimeType || recordChunks[0]?.type || 'audio/webm';
   const blob = new Blob(recordChunks, { type: mime });
   mediaRecorder = null;
   recordChunks = [];
+  if (actualElapsed < RECORD_MIN_SECONDS) {
+    resetRecording();
+    toast('录音不足 20 秒，请重新录制', 'err');
+    return;
+  }
   if (!blob.size) {
     resetRecording();
     toast('没有录到有效音频，请重新录制', 'err');
@@ -298,12 +312,23 @@ async function startRecording() {
   busy(btn, true);
   try {
     resetRecording();
-    recordStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const requestId = ++recordRequestId;
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (requestId !== recordRequestId || $("page-upload").classList.contains('hidden')) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    recordStream = stream;
     const mime = preferredRecordingMime();
     mediaRecorder = mime ? new MediaRecorder(recordStream, { mimeType: mime }) : new MediaRecorder(recordStream);
     recordChunks = [];
-    mediaRecorder.addEventListener('dataavailable', event => { if (event.data.size) recordChunks.push(event.data); });
-    mediaRecorder.addEventListener('stop', finishRecording, { once: true });
+    mediaRecorder.ondataavailable = event => { if (event.data.size) recordChunks.push(event.data); };
+    mediaRecorder.onstop = finishRecording;
+    mediaRecorder.onerror = () => {
+      resetRecording();
+      toast('录音设备发生错误，请重新录制', 'err');
+    };
+    recordStream.getTracks().forEach(track => track.addEventListener?.('ended', () => stopRecording(true), { once: true }));
     recordElapsed = 0;
     recordStartedAt = Date.now();
     $("record-timer").textContent = formatRecordTime(0);
@@ -341,6 +366,10 @@ $("record-start").addEventListener('click', startRecording);
 $("record-stop").addEventListener('click', () => stopRecording());
 $("record-reset").addEventListener('click', () => resetRecording());
 window.addEventListener('beforeunload', stopRecordStream);
+window.addEventListener('pagehide', () => resetRecording());
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && (recordStream || mediaRecorder)) resetRecording();
+});
 
 $("btn-clone").addEventListener("click", async () => {
   if (!state.file) return;
