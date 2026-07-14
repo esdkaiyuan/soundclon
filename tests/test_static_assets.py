@@ -64,3 +64,16 @@ def test_recording_inputs_use_two_columns_and_stack_on_mobile():
     assert "grid-template-columns:repeat(2" in css.replace(" ", "")
     assert ".input-options" in mobile_rules
     assert "grid-template-columns:1fr" in mobile_rules.replace(" ", "")
+
+
+def test_microphone_recorder_enforces_duration_and_reuses_upload_state():
+    javascript = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+
+    assert "RECORD_MIN_SECONDS = 20" in javascript
+    assert "RECORD_MAX_SECONDS = 30" in javascript
+    assert "navigator.mediaDevices" in javascript
+    assert "MediaRecorder" in javascript
+    assert "state.file = new File" in javascript
+    assert "track.stop()" in javascript
+    assert "recordElapsed >= RECORD_MAX_SECONDS" in javascript
+    assert "window.isSecureContext" in javascript

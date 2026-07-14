@@ -2,6 +2,15 @@
 const $ = (id) => document.getElementById(id);
 let state = { file: null, voiceId: null, format: "wav" };
 let objectUrls = [];
+const RECORD_MIN_SECONDS = 20;
+const RECORD_MAX_SECONDS = 30;
+let mediaRecorder = null;
+let recordStream = null;
+let recordChunks = [];
+let recordTimer = null;
+let recordStartedAt = 0;
+let recordElapsed = 0;
+let recordUrl = null;
 
 // ---------- 工具 ----------
 function toast(msg, type = "") {
@@ -53,6 +62,7 @@ function formatTime(ts) {
 const navItems = document.querySelectorAll('.nav-item');
 const pages = document.querySelectorAll('.page');
 function navigateTo(pageName) {
+  if (pageName !== 'upload' && mediaRecorder?.state === 'recording') resetRecording();
   navItems.forEach(n => n.classList.toggle('active', n.dataset.page === pageName));
   pages.forEach(p => {
     const match = p.id === 'page-' + pageName;
@@ -179,11 +189,142 @@ $("btn-refresh").addEventListener('click', async () => {
 
 // ---------- 步骤1：上传 ----------
 const drop = $("drop"), fileInput = $("file");
+function clearPickedFile() {
+  state.file = null;
+  fileInput.value = '';
+  $("file-info").innerHTML = '';
+  $("drop-text").textContent = '点击选择，或将音频拖到此处';
+  drop.classList.remove('has-file');
+  $("btn-clone").disabled = true;
+}
+function setRecordState(name) {
+  $("record-idle").classList.toggle('hidden', name !== 'idle');
+  $("record-active").classList.toggle('hidden', name !== 'active');
+  $("record-complete").classList.toggle('hidden', name !== 'complete');
+}
+function formatRecordTime(seconds) {
+  return '00:' + String(seconds).padStart(2, '0') + ' / 00:' + RECORD_MAX_SECONDS;
+}
+function stopRecordStream() {
+  if (!recordStream) return;
+  recordStream.getTracks().forEach(track => track.stop());
+  recordStream = null;
+}
+function clearRecordTimer() {
+  if (recordTimer) clearInterval(recordTimer);
+  recordTimer = null;
+}
+function clearRecordUrl() {
+  if (recordUrl) URL.revokeObjectURL(recordUrl);
+  recordUrl = null;
+  $("record-audio").removeAttribute('src');
+}
+function resetRecording(clearFile = true) {
+  if (mediaRecorder?.state === 'recording') {
+    mediaRecorder.onstop = null;
+    mediaRecorder.stop();
+  }
+  mediaRecorder = null;
+  recordChunks = [];
+  recordElapsed = 0;
+  clearRecordTimer();
+  stopRecordStream();
+  clearRecordUrl();
+  $("record-timer").textContent = formatRecordTime(0);
+  $("record-stop").disabled = true;
+  $("record-stop").textContent = '20 秒后可结束';
+  setRecordState('idle');
+  if (clearFile) clearPickedFile();
+}
+function preferredRecordingMime() {
+  const candidates = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm', 'audio/ogg'];
+  return candidates.find(type => MediaRecorder.isTypeSupported?.(type)) || '';
+}
+function recordingExtension(mime) {
+  if (mime.includes('ogg')) return 'ogg';
+  if (mime.includes('mp4')) return 'm4a';
+  return 'webm';
+}
+function recordErrorMessage(error) {
+  if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') return '麦克风权限被拒绝，请在浏览器地址栏中允许麦克风访问。';
+  if (error?.name === 'NotFoundError') return '没有检测到可用的麦克风设备。';
+  if (error?.name === 'NotReadableError') return '麦克风正被其他程序占用，请关闭占用程序后重试。';
+  return '无法启动麦克风录音：' + (error?.message || '未知错误');
+}
+function finishRecording() {
+  clearRecordTimer();
+  stopRecordStream();
+  const mime = mediaRecorder?.mimeType || recordChunks[0]?.type || 'audio/webm';
+  const blob = new Blob(recordChunks, { type: mime });
+  mediaRecorder = null;
+  recordChunks = [];
+  if (!blob.size) {
+    resetRecording();
+    toast('没有录到有效音频，请重新录制', 'err');
+    return;
+  }
+  const ext = recordingExtension(mime);
+  state.file = new File([blob], 'microphone-recording.' + ext, { type: mime });
+  recordUrl = URL.createObjectURL(blob);
+  $("record-audio").src = recordUrl;
+  $("record-duration").textContent = '录音时长 ' + recordElapsed + ' 秒';
+  $("btn-clone").disabled = false;
+  setRecordState('complete');
+  toast('录音完成，可以试听或开始克隆', 'ok');
+}
+function stopRecording(force = false) {
+  if (!mediaRecorder || mediaRecorder.state !== 'recording') return;
+  if (!force && recordElapsed < RECORD_MIN_SECONDS) return;
+  mediaRecorder.stop();
+}
+function updateRecordTimer() {
+  recordElapsed = Math.min(RECORD_MAX_SECONDS, Math.floor((Date.now() - recordStartedAt) / 1000));
+  $("record-timer").textContent = formatRecordTime(recordElapsed);
+  const canStop = recordElapsed >= RECORD_MIN_SECONDS;
+  $("record-stop").disabled = !canStop;
+  $("record-stop").textContent = canStop ? '结束录音' : (RECORD_MIN_SECONDS - recordElapsed) + ' 秒后可结束';
+  if (recordElapsed >= RECORD_MAX_SECONDS) stopRecording(true);
+}
+async function startRecording() {
+  if (!window.isSecureContext && !['localhost', '127.0.0.1'].includes(location.hostname)) {
+    toast('麦克风只能在 HTTPS 安全页面中使用', 'err');
+    return;
+  }
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+    toast('当前浏览器不支持麦克风录音，请使用最新版 Chrome、Edge 或 Safari', 'err');
+    return;
+  }
+  const btn = $("record-start");
+  busy(btn, true);
+  try {
+    resetRecording();
+    recordStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const mime = preferredRecordingMime();
+    mediaRecorder = mime ? new MediaRecorder(recordStream, { mimeType: mime }) : new MediaRecorder(recordStream);
+    recordChunks = [];
+    mediaRecorder.addEventListener('dataavailable', event => { if (event.data.size) recordChunks.push(event.data); });
+    mediaRecorder.addEventListener('stop', finishRecording, { once: true });
+    recordElapsed = 0;
+    recordStartedAt = Date.now();
+    $("record-timer").textContent = formatRecordTime(0);
+    $("record-stop").disabled = true;
+    $("record-stop").textContent = '20 秒后可结束';
+    setRecordState('active');
+    mediaRecorder.start(250);
+    recordTimer = setInterval(updateRecordTimer, 250);
+  } catch (error) {
+    resetRecording();
+    toast(recordErrorMessage(error), 'err');
+  } finally {
+    busy(btn, false);
+  }
+}
 function pickFile(f) {
   if (!f) return;
-  const okType = /audio\/(mpeg|mp3|wav|x-wav|wave|mp4|m4a|x-m4a)/.test(f.type) || /\.(mp3|wav|m4a)$/i.test(f.name);
-  if (!okType) { toast('只支持 mp3 / wav / m4a 格式', 'err'); return; }
+  const okType = /audio\/(mpeg|mp3|wav|x-wav|wave|mp4|m4a|x-m4a|webm|ogg)/.test(f.type) || /\.(mp3|wav|m4a|webm|ogg)$/i.test(f.name);
+  if (!okType) { toast('只支持 mp3 / wav / m4a / webm / ogg 格式', 'err'); return; }
   if (f.size > 10 * 1024 * 1024) { toast('文件请控制在 10MB 以内', 'err'); return; }
+  resetRecording(false);
   state.file = f;
   $("file-info").innerHTML = escapeHtml(f.name) + '<span class="file-size">' + formatSize(f.size) + '</span>';
   $("drop-text").textContent = '重新选择文件';
@@ -196,6 +337,10 @@ fileInput.addEventListener('change', (e) => { if (e.target.files[0]) pickFile(e.
 ['dragleave','drop'].forEach(ev =>
   drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f) pickFile(f); });
+$("record-start").addEventListener('click', startRecording);
+$("record-stop").addEventListener('click', () => stopRecording());
+$("record-reset").addEventListener('click', () => resetRecording());
+window.addEventListener('beforeunload', stopRecordStream);
 
 $("btn-clone").addEventListener("click", async () => {
   if (!state.file) return;
@@ -231,11 +376,7 @@ $("btn-yes").addEventListener("click", () => {
   setActiveVoice(state.voiceId);
 });
 $("btn-no").addEventListener("click", () => {
-  state.file = null;
-  $("file-info").innerHTML = '';
-  $("drop-text").textContent = '点击选择，或将音频拖到此处';
-  drop.classList.remove('has-file');
-  $("btn-clone").disabled = true;
+  resetRecording();
   navigateTo('upload');
   toast('可以换一段更干净的样本再试');
 });
