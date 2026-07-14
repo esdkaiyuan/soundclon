@@ -5,6 +5,7 @@
   2) 用户试听满意后
   3) /api/tts     输入自定义文本 → 复用样本合成语音
 """
+import asyncio
 import base64
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from .audio import AudioConversionError, normalize_for_mimo
 from .mimo_client import synthesize, MimoError
 
 app = FastAPI(title="声音复刻 DIY 平台")
+AUDIO_CONVERSION_SEMAPHORE = asyncio.Semaphore(2)
 
 # 禁止缓存 HTML/CSS/JS，确保开发时永远拿到最新版本
 @app.middleware("http")
@@ -41,6 +43,8 @@ AUDIO_MIME_BY_FORMAT = {
     "m4a": "audio/mp4",
     "mp3": "audio/mpeg",
     "wav": "audio/wav",
+    "webm": "audio/webm",
+    "ogg": "audio/ogg",
 }
 
 HISTORY_TYPES = {"info", "clone", "tts", "error"}
@@ -59,6 +63,10 @@ def _detect_audio_type(filename: str, content_type: str | None) -> tuple[str, st
         return "m4a", "audio/mp4"
     if suffix == ".wav":
         return "wav", "audio/wav"
+    if suffix == ".webm":
+        return "webm", "audio/webm"
+    if suffix in {".ogg", ".oga"}:
+        return "ogg", "audio/ogg"
     return None
 
 
@@ -69,6 +77,10 @@ def _looks_like_audio(raw: bytes, ext: str) -> bool:
         return len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WAVE"
     if ext == "mp3":
         return raw.startswith(b"ID3") or (len(raw) >= 2 and raw[0] == 0xFF and (raw[1] & 0xE0) == 0xE0)
+    if ext == "webm":
+        return len(raw) >= 4 and raw[:4] == b"\x1aE\xdf\xa3"
+    if ext == "ogg":
+        return len(raw) >= 4 and raw[:4] == b"OggS"
     return False
 
 
@@ -83,6 +95,19 @@ def _b64_audio_response(audio: bytes, fmt: str, extra: dict | None = None) -> JS
     if extra:
         body.update(extra)
     return JSONResponse(body)
+
+
+async def _normalize_audio(raw: bytes, ext: str, mime: str, min_seconds: int = 0):
+    if ext in {"mp3", "wav"}:
+        return normalize_for_mimo(raw, ext, mime, min_seconds=min_seconds)
+    try:
+        await asyncio.wait_for(AUDIO_CONVERSION_SEMAPHORE.acquire(), timeout=0.1)
+    except TimeoutError as exc:
+        raise HTTPException(status_code=503, detail="音频转码任务繁忙，请稍后重试。") from exc
+    try:
+        return await asyncio.to_thread(normalize_for_mimo, raw, ext, mime, min_seconds=min_seconds)
+    finally:
+        AUDIO_CONVERSION_SEMAPHORE.release()
 
 
 @app.get("/api/health")
@@ -143,13 +168,14 @@ async def clear_history():
 async def upload(
     file: UploadFile = File(...),
     test_text: str = Form(default=""),
+    sample_source: str = Form(default="upload"),
 ):
     # —— 校验类型 ——
     detected = _detect_audio_type(file.filename or "", file.content_type)
     if not detected:
         raise HTTPException(
             status_code=400,
-            detail=f"仅支持 mp3 / wav / m4a 格式，当前为 {(file.content_type or '未知')}。",
+            detail=f"仅支持 mp3 / wav / m4a / webm / ogg 格式，当前为 {(file.content_type or '未知')}。",
         )
     ext, mime = detected
 
@@ -160,10 +186,15 @@ async def upload(
         mb = config.MAX_SAMPLE_BYTES // (1024 * 1024)
         raise HTTPException(status_code=400, detail=f"样本过大，请控制在 {mb}MB 以内。")
     if not _looks_like_audio(raw, ext):
-        raise HTTPException(status_code=400, detail="音频文件内容与格式不匹配，请重新选择 mp3、wav 或 m4a 文件。")
+        raise HTTPException(status_code=400, detail="音频文件内容与格式不匹配，请重新选择 mp3、wav、m4a、webm 或 ogg 文件。")
 
     try:
-        normalized_raw, normalized_ext, normalized_mime = normalize_for_mimo(raw, ext, mime)
+        normalized_raw, normalized_ext, normalized_mime = await _normalize_audio(
+            raw,
+            ext,
+            mime,
+            min_seconds=20 if sample_source == "microphone" else 0,
+        )
     except AudioConversionError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
