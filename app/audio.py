@@ -6,6 +6,7 @@
 import shutil
 import subprocess
 import tempfile
+import wave
 from pathlib import Path
 
 from . import config
@@ -15,7 +16,7 @@ class AudioConversionError(Exception):
     """用户可读的音频转换错误。"""
 
 
-def normalize_for_mimo(raw: bytes, ext: str, mime: str) -> tuple[bytes, str, str]:
+def normalize_for_mimo(raw: bytes, ext: str, mime: str, min_seconds: int = 0) -> tuple[bytes, str, str]:
     if ext in {"mp3", "wav"}:
         return raw, ext, mime
     if ext not in {"m4a", "webm", "ogg"}:
@@ -54,6 +55,15 @@ def normalize_for_mimo(raw: bytes, ext: str, mime: str) -> tuple[bytes, str, str
         except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
             label = "m4a " if ext == "m4a" else "浏览器录音"
             raise AudioConversionError(f"{label}转码失败，请换用 mp3 或 wav 文件。") from exc
+
+        if min_seconds and dst.exists():
+            try:
+                with wave.open(str(dst), "rb") as wav:
+                    duration = wav.getnframes() / max(wav.getframerate(), 1)
+            except (OSError, wave.Error) as exc:
+                raise AudioConversionError("无法读取转码后的录音，请重新录制。") from exc
+            if duration < min_seconds:
+                raise AudioConversionError(f"录音不足 {min_seconds} 秒，请重新录制。")
 
         converted = dst.read_bytes() if dst.exists() else b""
         if not converted:

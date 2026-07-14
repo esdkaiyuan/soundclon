@@ -1,7 +1,9 @@
 import base64
+import asyncio
 import json
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import main
@@ -45,7 +47,7 @@ def test_upload_accepts_m4a_file(tmp_path, monkeypatch):
     monkeypatch.setattr(main.storage.config, "VOICES_DIR", tmp_path)
     monkeypatch.setattr(main.config, "API_KEY", "tp-real")
 
-    def fake_normalize(raw, ext, mime):
+    def fake_normalize(raw, ext, mime, **kwargs):
         assert ext == "m4a"
         assert mime == "audio/mp4"
         assert raw.startswith(b"\x00\x00\x00\x18ftypM4A ")
@@ -74,7 +76,7 @@ def test_upload_accepts_m4a_file(tmp_path, monkeypatch):
 
 
 def test_upload_returns_clear_error_when_m4a_conversion_fails(monkeypatch):
-    def fake_normalize(raw, ext, mime):
+    def fake_normalize(raw, ext, mime, **kwargs):
         raise main.AudioConversionError("m4a 转码失败，请换用 mp3 或 wav 文件。")
 
     monkeypatch.setattr(main, "normalize_for_mimo", fake_normalize)
@@ -138,3 +140,22 @@ def test_upload_runs_blocking_audio_conversion_off_event_loop():
     source = Path(main.__file__).read_text(encoding="utf-8")
 
     assert "await asyncio.to_thread(normalize_for_mimo" in source
+
+
+def test_audio_conversion_returns_503_when_capacity_is_exhausted(monkeypatch):
+    monkeypatch.setattr(main, "AUDIO_CONVERSION_SEMAPHORE", asyncio.Semaphore(0))
+
+    async def run():
+        await main._normalize_audio(b"OggSrecording", "ogg", "audio/ogg", min_seconds=20)
+
+    with pytest.raises(main.HTTPException) as exc:
+        asyncio.run(run())
+
+    assert exc.value.status_code == 503
+
+
+def test_upload_accepts_microphone_source_field():
+    source = Path(main.__file__).read_text(encoding="utf-8")
+
+    assert 'sample_source: str = Form(default="upload")' in source
+    assert 'min_seconds=20 if sample_source == "microphone" else 0' in source

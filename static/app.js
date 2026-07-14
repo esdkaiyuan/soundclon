@@ -1,6 +1,6 @@
 // ===== 声音复刻平台 — 三栏布局 JS =====
 const $ = (id) => document.getElementById(id);
-let state = { file: null, voiceId: null, format: "wav" };
+let state = { file: null, voiceId: null, format: "wav", inputSource: "upload" };
 let objectUrls = [];
 const RECORD_MIN_SECONDS = 20;
 const RECORD_MAX_SECONDS = 30;
@@ -12,6 +12,7 @@ let recordStartedAt = 0;
 let recordElapsed = 0;
 let recordUrl = null;
 let recordRequestId = 0;
+let recordPending = false;
 
 // ---------- 工具 ----------
 function toast(msg, type = "") {
@@ -195,6 +196,7 @@ $("btn-refresh").addEventListener('click', async () => {
 const drop = $("drop"), fileInput = $("file");
 function clearPickedFile() {
   state.file = null;
+  state.inputSource = 'upload';
   fileInput.value = '';
   $("file-info").innerHTML = '';
   $("drop-text").textContent = '点击选择，或将音频拖到此处';
@@ -225,11 +227,12 @@ function clearRecordUrl() {
 }
 function resetRecording(clearFile = true) {
   recordRequestId += 1;
-  if (mediaRecorder?.state === 'recording') {
+  recordPending = false;
+  if (mediaRecorder) {
     mediaRecorder.ondataavailable = null;
     mediaRecorder.onstop = null;
     mediaRecorder.onerror = null;
-    mediaRecorder.stop();
+    if (mediaRecorder.state === 'recording') mediaRecorder.stop();
   }
   mediaRecorder = null;
   recordChunks = [];
@@ -279,6 +282,7 @@ function finishRecording() {
   }
   const ext = recordingExtension(mime);
   state.file = new File([blob], 'microphone-recording.' + ext, { type: mime });
+  state.inputSource = 'microphone';
   recordUrl = URL.createObjectURL(blob);
   $("record-audio").src = recordUrl;
   $("record-duration").textContent = '录音时长 ' + recordElapsed + ' 秒';
@@ -313,8 +317,10 @@ async function startRecording() {
   try {
     resetRecording();
     const requestId = ++recordRequestId;
+    recordPending = true;
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    if (requestId !== recordRequestId || $("page-upload").classList.contains('hidden')) {
+    recordPending = false;
+    if (document.hidden || requestId !== recordRequestId || $("page-upload").classList.contains('hidden')) {
       stream.getTracks().forEach(track => track.stop());
       return;
     }
@@ -338,6 +344,7 @@ async function startRecording() {
     mediaRecorder.start(250);
     recordTimer = setInterval(updateRecordTimer, 250);
   } catch (error) {
+    recordPending = false;
     resetRecording();
     toast(recordErrorMessage(error), 'err');
   } finally {
@@ -351,6 +358,7 @@ function pickFile(f) {
   if (f.size > 10 * 1024 * 1024) { toast('文件请控制在 10MB 以内', 'err'); return; }
   resetRecording(false);
   state.file = f;
+  state.inputSource = 'upload';
   $("file-info").innerHTML = escapeHtml(f.name) + '<span class="file-size">' + formatSize(f.size) + '</span>';
   $("drop-text").textContent = '重新选择文件';
   drop.classList.add('has-file');
@@ -368,7 +376,7 @@ $("record-reset").addEventListener('click', () => resetRecording());
 window.addEventListener('beforeunload', stopRecordStream);
 window.addEventListener('pagehide', () => resetRecording());
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && (recordStream || mediaRecorder)) resetRecording();
+  if (document.hidden && (recordPending || recordStream || mediaRecorder?.state === 'recording')) resetRecording();
 });
 
 $("btn-clone").addEventListener("click", async () => {
@@ -380,6 +388,7 @@ $("btn-clone").addEventListener("click", async () => {
     const fd = new FormData();
     fd.append("file", state.file);
     fd.append("test_text", $("test-text").value || "");
+    fd.append("sample_source", state.inputSource);
     const r = await fetch("/api/upload", { method: "POST", body: fd });
     const data = await readJsonResponse(r);
     if (!r.ok || !data.ok) {

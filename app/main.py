@@ -18,6 +18,7 @@ from .audio import AudioConversionError, normalize_for_mimo
 from .mimo_client import synthesize, MimoError
 
 app = FastAPI(title="声音复刻 DIY 平台")
+AUDIO_CONVERSION_SEMAPHORE = asyncio.Semaphore(2)
 
 # 禁止缓存 HTML/CSS/JS，确保开发时永远拿到最新版本
 @app.middleware("http")
@@ -96,6 +97,19 @@ def _b64_audio_response(audio: bytes, fmt: str, extra: dict | None = None) -> JS
     return JSONResponse(body)
 
 
+async def _normalize_audio(raw: bytes, ext: str, mime: str, min_seconds: int = 0):
+    if ext in {"mp3", "wav"}:
+        return normalize_for_mimo(raw, ext, mime, min_seconds=min_seconds)
+    try:
+        await asyncio.wait_for(AUDIO_CONVERSION_SEMAPHORE.acquire(), timeout=0.1)
+    except TimeoutError as exc:
+        raise HTTPException(status_code=503, detail="音频转码任务繁忙，请稍后重试。") from exc
+    try:
+        return await asyncio.to_thread(normalize_for_mimo, raw, ext, mime, min_seconds=min_seconds)
+    finally:
+        AUDIO_CONVERSION_SEMAPHORE.release()
+
+
 @app.get("/api/health")
 async def health():
     return {
@@ -154,6 +168,7 @@ async def clear_history():
 async def upload(
     file: UploadFile = File(...),
     test_text: str = Form(default=""),
+    sample_source: str = Form(default="upload"),
 ):
     # —— 校验类型 ——
     detected = _detect_audio_type(file.filename or "", file.content_type)
@@ -174,7 +189,12 @@ async def upload(
         raise HTTPException(status_code=400, detail="音频文件内容与格式不匹配，请重新选择 mp3、wav、m4a、webm 或 ogg 文件。")
 
     try:
-        normalized_raw, normalized_ext, normalized_mime = await asyncio.to_thread(normalize_for_mimo, raw, ext, mime)
+        normalized_raw, normalized_ext, normalized_mime = await _normalize_audio(
+            raw,
+            ext,
+            mime,
+            min_seconds=20 if sample_source == "microphone" else 0,
+        )
     except AudioConversionError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 

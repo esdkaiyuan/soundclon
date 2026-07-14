@@ -1,4 +1,5 @@
 import subprocess
+import wave
 
 import pytest
 
@@ -96,3 +97,19 @@ def test_conversion_rejects_oversized_normalized_audio(monkeypatch):
 
     with pytest.raises(audio.AudioConversionError, match="转码后的音频过大"):
         audio.normalize_for_mimo(b"recording", "ogg", "audio/ogg")
+
+
+def test_microphone_conversion_rejects_audio_shorter_than_20_seconds(monkeypatch):
+    monkeypatch.setattr(audio.shutil, "which", lambda name: "ffmpeg")
+
+    def fake_run(command, **kwargs):
+        with wave.open(command[-1], "wb") as output:
+            output.setnchannels(1)
+            output.setsampwidth(2)
+            output.setframerate(24000)
+            output.writeframes(b"\0\0" * 24000 * 10)
+
+    monkeypatch.setattr(audio.subprocess, "run", fake_run)
+
+    with pytest.raises(audio.AudioConversionError, match="录音不足 20 秒"):
+        audio.normalize_for_mimo(b"recording", "webm", "audio/webm", min_seconds=20)

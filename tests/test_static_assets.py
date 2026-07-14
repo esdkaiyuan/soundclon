@@ -89,3 +89,6 @@ def test_microphone_recorder_cancels_pending_and_unsafe_lifecycle_states():
     assert "actualElapsed < RECORD_MIN_SECONDS" in javascript
     assert "visibilitychange" in javascript
     assert "pagehide" in javascript
+    assert "document.hidden || requestId !== recordRequestId" in javascript
+    assert "mediaRecorder.onstop = null" in javascript
+    assert 'fd.append("sample_source", state.inputSource)' in javascript
