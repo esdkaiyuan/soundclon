@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>声音复刻</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="stylesheet" href="/style.css?v=10" />
+</head>
+<body>
+
+<!-- 图标 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/><path d="M8 21h8"/>
+  </symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 16V4"/><path d="M7 8l5-5 5 5"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+  </symbol>
+  <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 4v12"/><path d="M7 11l5 5 5-5"/><path d="M4 18v0a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v0"/>
+  </symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M20 6L9 17l-5-5"/>
+  </symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3.5 12a8.5 8.5 0 0 1 14.4-6.1"/><path d="M18 3v3.6h-3.6"/><path d="M20.5 12a8.5 8.5 0 0 1-14.4 6.1"/><path d="M6 21v-3.6h3.6"/>
+  </symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 6a9 9 0 0 1 0 12"/>
+  </symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="9"/><path d="M12 7v6"/><path d="M12 16.5v.5"/>
+  </symbol>
+  <symbol id="i-library" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 6.5h16"/><path d="M6 6.5v11A1.5 1.5 0 0 0 7.5 19h9a1.5 1.5 0 0 0 1.5-1.5v-11"/><path d="M9 10h6"/><path d="M9 14h4"/>
+  </symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>
+  </symbol>
+  <symbol id="i-empty" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="10"/><path d="M8 15s1.5-2 4-2 4 2 4 2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/>
+  </symbol>
+  <symbol id="i-history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+  </symbol>
+  <symbol id="i-voice" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>
+  </symbol>
+  <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <polygon points="5 3 19 12 5 21 5 3"/>
+  </symbol>
+</svg>
+
+<div class="app-layout">
+  <!-- ===== 左侧工具栏 ===== -->
+  <aside class="sidebar sidebar-left">
+    <div class="sidebar-brand">
+      <svg class="ic ic-brand"><use href="#i-mic"/></svg>
+      <span class="brand-text">声音复刻</span>
+    </div>
+    <nav class="sidebar-nav">
+      <button class="nav-item active" data-page="upload" title="上传样本">
+        <svg class="ic"><use href="#i-upload"/></svg>
+        <span>上传样本</span>
+      </button>
+      <button class="nav-item" data-page="tts" title="文本转语音">
+        <svg class="ic"><use href="#i-sound"/></svg>
+        <span>语音合成</span>
+      </button>
+      <button class="nav-item" data-page="voices" title="音色库">
+        <svg class="ic"><use href="#i-library"/></svg>
+        <span>音色库</span>
+      </button>
+    </nav>
+    <div class="sidebar-footer">
+      <span class="sidebar-copy">由小米 MiMo 驱动</span>
+    </div>
+  </aside>
+
+  <!-- ===== 中间主体 ===== -->
+  <main class="main">
+    <!-- 上传页 -->
+    <section class="page" id="page-upload">
+      <div class="page-head">
+        <h2>上传声音样本</h2>
+        <p class="page-desc">上传一段干净的人声，克隆你的专属音色</p>
+      </div>
+      <div class="card card-upload">
+        <div class="tip">
+          <p class="tip-title">怎样效果最好</p>
+          <ul>
+            <li>只录<b>纯人声</b>，环境安静、<b>无背景音乐 / 杂音 / 回声</b></li>
+            <li>时长建议 <b>10–30 秒</b>，吐字清晰、语速自然</li>
+            <li>格式 <b>mp3、wav 或 m4a</b>，大小 10MB 以内</li>
+          </ul>
+        </div>
+        <label class="drop" id="drop">
+          <input type="file" id="file" accept="audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/m4a,audio/x-m4a,.mp3,.wav,.m4a" hidden />
+          <div class="drop-inner">
+            <svg class="ic ic-drop"><use href="#i-upload"/></svg>
+            <div id="drop-text">点击选择，或将音频拖到此处</div>
+            <div class="drop-hint" id="file-info"></div>
+          </div>
+        </label>
+        <details class="adv">
+          <summary>自定义测试文本（可选）</summary>
+          <textarea id="test-text" rows="2" placeholder="留空则使用默认测试句"></textarea>
+        </details>
+        <button class="btn btn-primary" id="btn-clone" disabled>
+          <svg class="ic"><use href="#i-sound"/></svg><span>克隆并生成测试音频</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 试听页 -->
+    <section class="page hidden" id="page-test">
+      <div class="page-head">
+        <h2>试听克隆效果</h2>
+        <p class="page-desc">听听克隆出的声音是否满意</p>
+      </div>
+      <div class="card card-test">
+        <p class="test-text-show" id="test-text-show"></p>
+        <audio id="test-audio" controls></audio>
+        <p class="confirm-q">听起来像你的声音吗？</p>
+        <div class="row">
+          <button class="btn btn-primary" id="btn-yes"><svg class="ic"><use href="#i-check"/></svg><span>满意，去合成</span></button>
+          <button class="btn btn-ghost" id="btn-no"><svg class="ic"><use href="#i-refresh"/></svg><span>换个样本</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 语音合成页 -->
+    <section class="page hidden" id="page-tts">
+      <div class="page-head">
+        <h2>自定义文本转语音</h2>
+        <p class="page-desc">输入文字，用克隆的音色生成语音</p>
+      </div>
+      <div class="card card-tts">
+        <div class="voice-selector">
+          <label class="voice-select-label">选择音色</label>
+          <div class="voice-select-wrap">
+            <select id="voice-select">
+              <option value="">-- 请选择音色 --</option>
+            </select>
+          </div>
+        </div>
+        <textarea id="tts-text" rows="5" placeholder="输入任意文字，用克隆出的声音读出来…"></textarea>
+        <div class="row">
+          <button class="btn btn-primary" id="btn-tts"><svg class="ic"><use href="#i-sound"/></svg><span>生成语音</span></button>
+          <span class="counter"><span id="tts-count">0</span>/5000</span>
+        </div>
+        <div id="tts-result" class="hidden">
+          <audio id="tts-audio" controls></audio>
+          <a id="tts-download" class="dl" download="voice.wav"><svg class="ic"><use href="#i-download"/></svg><span>下载音频</span></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 音色库页 -->
+    <section class="page hidden" id="page-voices">
+      <div class="page-head">
+        <h2>音色库</h2>
+        <p class="page-desc">管理你上传的所有声音样本</p>
+      </div>
+      <div class="card card-voices">
+        <div class="voice-list-header">
+          <span class="voice-count" id="voice-count">0 个音色</span>
+          <button class="refresh-btn" id="btn-refresh" title="刷新列表">
+            <svg class="ic"><use href="#i-refresh"/></svg><span>刷新</span>
+          </button>
+        </div>
+        <div class="voice-list" id="voice-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===== 右侧历史记录 ===== -->
+  <aside class="sidebar sidebar-right">
+    <div class="history-head">
+      <svg class="ic"><use href="#i-history"/></svg>
+      <span>操作历史</span>
+    </div>
+    <div class="history-list" id="history-list">
+      <div class="empty-state">
+        <svg class="ic"><use href="#i-empty"/></svg>
+        <p>暂无记录</p>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<div id="toast" class="toast"></div>
+<script src="/app.js?v=10"></script>
+</body>
+</html>

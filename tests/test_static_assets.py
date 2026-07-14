@@ -1,0 +1,40 @@
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_index_declares_a_favicon():
+    html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+
+    assert 'rel="icon"' in html
+
+
+def test_mobile_toast_clears_the_bottom_navigation():
+    css = (ROOT / "static" / "style.css").read_text(encoding="utf-8")
+    mobile_rules = css.split("@media (max-width:720px)", 1)[1]
+
+    assert ".toast" in mobile_rules
+    assert "bottom:" in mobile_rules.split(".toast", 1)[1]
+
+
+def test_delete_voice_does_not_duplicate_backend_history():
+    javascript = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+    delete_handler = javascript.split("// ---------- 音色列表事件 ----------", 1)[1]
+    delete_handler = delete_handler.split("// ---------- 步骤1：上传 ----------", 1)[0]
+
+    assert "addHistory('clone', '删除音色', voiceId);" not in delete_handler
+
+
+def test_history_type_is_mapped_to_a_safe_css_class():
+    javascript = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+
+    assert "const safeType" in javascript
+    assert "type-' + safeType" in javascript
+
+
+def test_linux_launcher_is_local_only_without_reload():
+    launcher = (ROOT / "run.sh").read_text(encoding="utf-8")
+
+    assert "--host 127.0.0.1" in launcher
+    assert "--reload" not in launcher
